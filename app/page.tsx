@@ -9,6 +9,7 @@ import { isAdmin } from "@/lib/music/catalog";
 import { newProject } from "@/lib/music/notation";
 import { decodeShare, loadPrefs, loadProfile, savePrefs, type Profile } from "@/lib/music/storage";
 import type { Project } from "@/lib/music/types";
+import { AssistantView } from "@/components/app/assistant-view";
 import { AutoTranslate } from "@/components/app/auto-translate";
 import { EditorView } from "@/components/app/editor-view";
 import { HomeView } from "@/components/app/home-view";
@@ -117,6 +118,8 @@ function Shell() {
       );
     case "foley":
       return <FoleyCollect onBack={toHub} />;
+    case "assistant":
+      return <AssistantView onBack={toHub} />;
     case "admin":
       return admin ? <AdminView onBack={toHub} /> : null;
     default:
