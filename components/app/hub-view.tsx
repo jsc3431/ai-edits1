@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import {
   AudioWaveform,
   BarChart3,
+  Bot,
   ChevronUp,
   CircleHelp,
   ClipboardPaste,
@@ -25,7 +26,7 @@ import { TopBar } from "./top-bar";
 import { TourDialog } from "./tour-dialog";
 
 export type EditorMode = "manual" | "paste" | "scan" | "listen" | "ai";
-export type Dest = EditorMode | "works" | "pinst" | "prhythm" | "drumlearn" | "voice" | "karaoke" | "foley" | "admin";
+export type Dest = EditorMode | "works" | "pinst" | "prhythm" | "drumlearn" | "voice" | "karaoke" | "foley" | "assistant" | "admin";
 
 const ITEMS: { dest: Dest; label: keyof Dict; icon: typeof PenLine }[] = [
   { dest: "manual", label: "mManual", icon: PenLine },
@@ -39,6 +40,7 @@ const ITEMS: { dest: Dest; label: keyof Dict; icon: typeof PenLine }[] = [
   { dest: "voice", label: "mVoice", icon: Mic },
   { dest: "foley", label: "mFoley", icon: AudioWaveform },
   { dest: "works", label: "mWorks", icon: FolderOpen },
+  { dest: "assistant", label: "mAssistant", icon: Bot },
 ];
 
 const QUICK: { dest: Dest; title: keyof Dict; desc: keyof Dict; icon: typeof PenLine }[] = [
