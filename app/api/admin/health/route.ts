@@ -5,7 +5,8 @@ export const dynamic = "force-dynamic";
 
 export async function GET() {
   const report: Record<string, string | boolean> = {
-    version: "health-2",
+    version: "health-3",
+    crossSiteRules: "pinet+preview-pattern",
     databaseUrlSet: Boolean(process.env.DATABASE_URL),
     setupCodeSet: Boolean(process.env.ADMIN_SETUP_CODE),
     blobTokenSet: Boolean(process.env.BLOB_READ_WRITE_TOKEN),

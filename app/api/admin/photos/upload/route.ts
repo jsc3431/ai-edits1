@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { handleUpload, type HandleUploadBody } from "@vercel/blob/client";
-import { getAdmin } from "@/lib/server/admin-auth";
+import { getAdminByToken } from "@/lib/server/admin-auth";
 import { isPhotoKind } from "@/lib/instrument-photos";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +16,15 @@ export async function POST(request: Request) {
       body,
       request,
       onBeforeGenerateToken: async (pathname, clientPayload) => {
-        const admin = await getAdmin();
+        let payload: { kind?: unknown; token?: unknown } = {};
+        try {
+          payload = JSON.parse(clientPayload ?? "{}");
+        } catch {
+          throw new Error("invalid");
+        }
+        const admin = typeof payload.token === "string" ? await getAdminByToken(payload.token) : null;
         if (!admin) throw new Error("unauthorized");
-        const kind = clientPayload ?? "";
+        const kind = typeof payload.kind === "string" ? payload.kind : "";
         if (!isPhotoKind(kind) || !pathname.startsWith(`instruments/${kind}-`)) throw new Error("invalid");
         return {
           allowedContentTypes: ["image/jpeg", "image/png", "image/webp"],
