@@ -12,6 +12,7 @@ import { SAMPLES } from "@/lib/music/samples";
 import { buildBackup, restoreBackup } from "@/lib/music/backup";
 import type { Project } from "@/lib/music/types";
 import { zh, useI18n, type Dict } from "@/lib/i18n";
+import { AdminApp } from "@/components/admin/admin-app";
 import { TopBar } from "./top-bar";
 
 export function WorkPicker({ onPick }: { onPick: (p: Project) => void }) {
@@ -226,10 +227,52 @@ function Rank({ title, data }: { title: string; data: Record<string, number> }) 
   );
 }
 
+const TAP_QUICK_MS = 500;
+const TAP_RESET_MS = 2500;
+
 export function AdminView({ onBack }: { onBack: () => void }) {
   const { data, isLoading } = useSWR("stats", loadStats);
+  const [showLogin, setShowLogin] = useState(false);
+  const taps = useRef({ last: 0, inGroup: 0, groups: 0 });
   const days = Object.entries(data?.days ?? {}).sort((a, b) => a[0].localeCompare(b[0]));
   const maxDay = Math.max(1, ...days.map((d) => d[1]));
+
+  function handleSecretTap() {
+    const now = Date.now();
+    const s = taps.current;
+    const gap = now - s.last;
+    if (s.last === 0 || gap > TAP_RESET_MS) {
+      s.inGroup = 1;
+      s.groups = 0;
+    } else if (gap <= TAP_QUICK_MS) {
+      s.inGroup += 1;
+      if (s.inGroup > 3) {
+        s.inGroup = 1;
+        s.groups = 0;
+      }
+    } else if (s.inGroup === 3) {
+      s.groups += 1;
+      s.inGroup = 1;
+    } else {
+      s.inGroup = 1;
+      s.groups = 0;
+    }
+    s.last = now;
+    if (s.groups === 2 && s.inGroup === 3) {
+      taps.current = { last: 0, inGroup: 0, groups: 0 };
+      setShowLogin(true);
+    }
+  }
+
+  if (showLogin) {
+    return (
+      <div className="flex min-h-dvh flex-col bg-background">
+        <TopBar help="admin" onBack={() => setShowLogin(false)} title="後台登入" />
+        <AdminApp />
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-h-dvh flex-col bg-background">
       <TopBar help="admin" onBack={onBack} title="後台數據" />
@@ -280,6 +323,13 @@ export function AdminView({ onBack }: { onBack: () => void }) {
             </section>
           </>
         )}
+        <button
+          type="button"
+          onClick={handleSecretTap}
+          className="mx-auto mt-4 select-none rounded-md px-4 py-3 text-xs text-muted-foreground/60"
+        >
+          Jsc343 AI Edits
+        </button>
       </main>
     </div>
   );

@@ -1,53 +1,13 @@
 "use client";
 
 import { useState } from "react";
+import useSWR from "swr";
 import { ExternalLink } from "lucide-react";
+import { PHOTO_FILES } from "@/lib/instrument-photos";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-const PHOTOS: Record<string, string> = {
-  piano: "/D01.jpg",
-  yangqin: "/D02.jpg",
-  glock: "/D03.jpg",
-  marimba: "/D04.jpg",
-  kalimba: "/D05.jpg",
-  handpan: "/D06.jpg",
-  panpipe: "/D07.jpg",
-  ocarina: "/D08.jpg",
-  accordion: "/D09.jpg",
-  harp: "/D10.jpg",
-  indian: "/D11.jpg",
-  trombone: "/D12.jpg",
-  dizi: "/D13.jpg",
-  xiao: "/D14.jpg",
-  suona: "/D15.jpg",
-  sax: "/D16.jpg",
-  flute: "/D17.jpg",
-  clarinet: "/D18.jpg",
-  gayageum: "/h23.jpg",
-  koto: "/h24.jpg",
-  shamisen: "/instruments/h01-shamisen.jpg",
-  oud: "/h02.jpg",
-  sitar: "/instruments/h03-sitar.jpg",
-  morin: "/instruments/h04-morin.jpg",
-  pipa: "/instruments/h05-pipa.jpg",
-  yueqin: "/instruments/h06-yueqin.jpg",
-  liuqin: "/instruments/h07-liuqin.jpg",
-  ruan: "/instruments/h08-ruan.jpg",
-  erhu: "/instruments/h09-erhu.jpg",
-  violin: "/instruments/h10-violin.jpg",
-  cello: "/instruments/h11-cello.jpg",
-  banjo: "/instruments/h12-banjo.jpg",
-  mandolin: "/h13.jpg",
-  eguitar: "/h14.jpg",
-  ebass: "/h15.jpg",
-  taisho: "/h16.jpg",
-  danbau: "/h17.jpg",
-  zheng: "/h18.jpg",
-  guqin: "/h19.jpg",
-  harmonica: "/h20.jpg",
-  ukulele: "/h21.jpg",
-  guitar: "/h22.jpg",
-};
+const PHOTOS = PHOTO_FILES;
+const fetchPhotoMap = (url: string) => fetch(url).then((response) => response.json() as Promise<Record<string, string>>);
 
 const isLocal = (file: string) => file.startsWith("/");
 // Local photos may be in /instruments/ or the public root, named "hNN.ext" or "hNN-name.ext", in any common format.
@@ -73,6 +33,9 @@ export function InstrumentPhoto({ kind, name, description }: { kind: string; nam
   const file = PHOTOS[kind];
   const [failed, setFailed] = useState<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [remoteFailed, setRemoteFailed] = useState(false);
+  const { data: photoMap } = useSWR("/api/photos", fetchPhotoMap, { revalidateOnFocus: false });
+  const remote = remoteFailed ? undefined : photoMap?.[kind];
   if (!file) return null;
   if (failed === file) {
     if (!isLocal(file)) return null;
@@ -87,6 +50,10 @@ export function InstrumentPhoto({ kind, name, description }: { kind: string; nam
     );
   }
   const handleError = () => {
+    if (remote) {
+      setRemoteFailed(true);
+      return;
+    }
     if (isLocal(file) && attempt < localCandidates(file).length - 1) setAttempt(attempt + 1);
     else setFailed(file);
   };
@@ -100,14 +67,14 @@ export function InstrumentPhoto({ kind, name, description }: { kind: string; nam
           className="size-12 shrink-0 overflow-hidden rounded-lg border border-border bg-muted transition-transform active:scale-95"
         >
           <img
-            src={fileUrl(file, 96, attempt)}
+            src={remote ?? fileUrl(file, 96, attempt)}
             alt=""
             width={48}
             height={48}
             loading="lazy"
             referrerPolicy="no-referrer"
             onError={handleError}
-            className={isLocal(file) ? "size-full bg-white object-contain" : "size-full object-cover"}
+            className={isLocal(file) || remote ? "size-full bg-white object-contain" : "size-full object-cover"}
           />
         </button>
       </DialogTrigger>
@@ -118,7 +85,7 @@ export function InstrumentPhoto({ kind, name, description }: { kind: string; nam
         </DialogHeader>
         <div className="flex max-h-[60vh] items-center justify-center overflow-hidden rounded-lg bg-muted">
           <img
-            src={fileUrl(file, 800, attempt)}
+            src={remote ?? fileUrl(file, 800, attempt)}
             alt={`${name} \u7684\u771f\u5be6\u6a23\u8c8c`}
             loading="lazy"
             referrerPolicy="no-referrer"
