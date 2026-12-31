@@ -1,5 +1,4 @@
 import { NextResponse } from "next/server";
-import { z } from "zod";
 import {
   clearAttempts,
   endSession,
@@ -17,11 +16,16 @@ import { CHIEF_EMAIL, ensureSchema, getSql } from "@/lib/server/db";
 
 export const dynamic = "force-dynamic";
 
-const loginSchema = z.object({
-  email: z.string().trim().toLowerCase().email().max(200),
-  password: z.string().min(10).max(200),
-  setupCode: z.string().max(200).optional(),
-});
+function parseLogin(body: unknown): { email: string; password: string; setupCode?: string } | null {
+  if (!body || typeof body !== "object") return null;
+  const { email, password, setupCode } = body as Record<string, unknown>;
+  if (typeof email !== "string" || typeof password !== "string") return null;
+  const cleanEmail = email.trim().toLowerCase();
+  if (cleanEmail.length > 200 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return null;
+  if (password.length < 10 || password.length > 200) return null;
+  if (setupCode !== undefined && (typeof setupCode !== "string" || setupCode.length > 200)) return null;
+  return { email: cleanEmail, password, setupCode };
+}
 
 export async function GET() {
   try {
@@ -36,9 +40,9 @@ export async function POST(request: Request) {
   let stage = "init";
   try {
     if (!hasAdminHeader(request)) return NextResponse.json({ error: "forbidden" }, { status: 403 });
-    const parsed = loginSchema.safeParse(await request.json().catch(() => null));
-    if (!parsed.success) return NextResponse.json({ error: "invalid" }, { status: 400 });
-    var { email, password, setupCode } = parsed.data;
+    const parsed = parseLogin(await request.json().catch(() => null));
+    if (!parsed) return NextResponse.json({ error: "invalid" }, { status: 400 });
+    const { email, password, setupCode } = parsed;
 
     stage = "env";
     const sql = getSql();
