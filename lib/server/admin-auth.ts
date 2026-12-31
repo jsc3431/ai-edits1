@@ -1,9 +1,8 @@
 import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
-import { cookies } from "next/headers";
+import { headers } from "next/headers";
 import { ensureSchema, getSql } from "@/lib/server/db";
 
-export const COOKIE_NAME = "admin_session";
-const SESSION_DAYS = 7;
+const SESSION_HOURS = 12;
 const MAX_FAILED_ATTEMPTS = 5;
 
 export interface AdminRow {
@@ -54,33 +53,31 @@ export async function clearAttempts(email: string) {
   await sql`DELETE FROM login_attempts WHERE email = ${email}`;
 }
 
-export async function startSession(adminId: number) {
+export async function startSession(adminId: number): Promise<string> {
   const sql = getSql();
   const token = randomBytes(32).toString("hex");
-  await sql`INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (${hashToken(token)}, ${adminId}, now() + ${`${SESSION_DAYS} days`}::interval)`;
-  const jar = await cookies();
-  jar.set(COOKIE_NAME, token, {
-    httpOnly: true,
-    secure: true,
-    sameSite: process.env.NODE_ENV === "production" ? "lax" : "none",
-    path: "/",
-    maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  await sql`INSERT INTO admin_sessions (token_hash, admin_id, expires_at) VALUES (${hashToken(token)}, ${adminId}, now() + ${`${SESSION_HOURS} hours`}::interval)`;
+  return token;
 }
 
-export async function endSession() {
-  const jar = await cookies();
-  const token = jar.get(COOKIE_NAME)?.value;
-  if (token) {
-    const sql = getSql();
-    await sql`DELETE FROM admin_sessions WHERE token_hash = ${hashToken(token)}`;
-  }
-  jar.delete(COOKIE_NAME);
+export async function readBearerToken(): Promise<string | null> {
+  const header = (await headers()).get("authorization") ?? "";
+  const match = /^Bearer ([a-f0-9]{64})$/.exec(header);
+  return match ? match[1] : null;
+}
+
+export async function endSession(token: string) {
+  const sql = getSql();
+  await sql`DELETE FROM admin_sessions WHERE token_hash = ${hashToken(token)}`;
 }
 
 export async function getAdmin(): Promise<AdminRow | null> {
-  const token = (await cookies()).get(COOKIE_NAME)?.value;
-  if (!token) return null;
+  const token = await readBearerToken();
+  return token ? getAdminByToken(token) : null;
+}
+
+export async function getAdminByToken(token: string): Promise<AdminRow | null> {
+  if (!/^[a-f0-9]{64}$/.test(token)) return null;
   await ensureSchema();
   const sql = getSql();
   const rows = (await sql`SELECT a.id, a.email, a.role FROM admin_sessions s JOIN admins a ON a.id = s.admin_id WHERE s.token_hash = ${hashToken(token)} AND s.expires_at > now()`) as AdminRow[];
