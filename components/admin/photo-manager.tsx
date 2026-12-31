@@ -8,13 +8,15 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
+import { apiUrl } from "@/lib/api-base";
+import { adminFetch, getAdminToken } from "@/lib/admin-client";
 import { INSTRUMENT_PHOTOS, type InstrumentPhotoEntry } from "@/lib/instrument-photos";
 
 const MAX_SIDE = 1600;
 const MAX_ORIGINAL_BYTES = 15 * 1024 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
-const fetchPhotos = (url: string) => fetch(url).then((response) => response.json() as Promise<Record<string, string>>);
+const fetchPhotos = (path: string) => fetch(apiUrl(path)).then((response) => response.json() as Promise<Record<string, string>>);
 
 async function shrinkImage(file: File): Promise<File> {
   const bitmap = await createImageBitmap(file);
@@ -67,13 +69,13 @@ function PhotoRow({
       const extension = prepared.type === "image/png" ? "png" : prepared.type === "image/webp" ? "webp" : "jpg";
       const uploaded = await upload(`instruments/${entry.kind}-photo.${extension}`, prepared, {
         access: "public",
-        handleUploadUrl: "/api/admin/photos/upload",
-        clientPayload: entry.kind,
+        handleUploadUrl: apiUrl("/api/admin/photos/upload"),
+        clientPayload: JSON.stringify({ kind: entry.kind, token: getAdminToken() }),
         contentType: prepared.type,
       });
-      const response = await fetch("/api/admin/photos", {
+      const response = await adminFetch("/api/admin/photos", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-request": "1" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: entry.kind, url: uploaded.url, pathname: uploaded.pathname }),
       });
       if (!response.ok) throw new Error("register");
@@ -92,9 +94,9 @@ function PhotoRow({
     setBusy(true);
     setMessage(null);
     try {
-      const response = await fetch("/api/admin/photos", {
+      const response = await adminFetch("/api/admin/photos", {
         method: "DELETE",
-        headers: { "Content-Type": "application/json", "x-admin-request": "1" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ kind: entry.kind }),
       });
       if (!response.ok) throw new Error("reset");

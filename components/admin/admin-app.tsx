@@ -5,19 +5,25 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { AdminLogin } from "@/components/admin/admin-login";
 import { PhotoManager } from "@/components/admin/photo-manager";
+import { adminFetch, getAdminToken, setAdminToken } from "@/lib/admin-client";
 
 interface SessionResponse {
   admin?: { email: string; role: "chief" | "admin" } | null;
 }
 
-const fetchSession = (url: string) => fetch(url).then((response) => response.json() as Promise<SessionResponse>);
+const fetchSession = async (): Promise<SessionResponse> => {
+  if (!getAdminToken()) return { admin: null };
+  const response = await adminFetch("/api/admin/session");
+  return response.ok ? ((await response.json()) as SessionResponse) : { admin: null };
+};
 
 export function AdminApp() {
-  const { data, isLoading, mutate } = useSWR("/api/admin/session", fetchSession, { revalidateOnFocus: false });
+  const { data, isLoading, mutate } = useSWR("admin-session", fetchSession, { revalidateOnFocus: false });
   const admin = data?.admin ?? null;
 
   async function logout() {
-    await fetch("/api/admin/session", { method: "DELETE", headers: { "x-admin-request": "1" } });
+    await adminFetch("/api/admin/session", { method: "DELETE" }).catch(() => null);
+    setAdminToken(null);
     await mutate({ admin: null }, { revalidate: false });
   }
 

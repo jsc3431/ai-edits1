@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldDescription, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
+import { adminFetch, setAdminToken } from "@/lib/admin-client";
+import { apiUrl } from "@/lib/api-base";
 
 const ERROR_TEXT: Record<string, string> = {
   credentials: "信箱或密碼不正確。",
@@ -27,22 +29,26 @@ export function AdminLogin({ onSuccess }: { onSuccess: () => void }) {
     setBusy(true);
     setError(null);
     try {
-      const response = await fetch("/api/admin/session", {
+      const response = await adminFetch("/api/admin/session", {
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-admin-request": "1" },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email, password, setupCode: setupCode || undefined }),
       });
       if (response.ok) {
-        setPassword("");
-        setSetupCode("");
-        onSuccess();
-        return;
+        const result = (await response.json().catch(() => null)) as { token?: string } | null;
+        if (result?.token) {
+          setAdminToken(result.token);
+          setPassword("");
+          setSetupCode("");
+          onSuccess();
+          return;
+        }
       }
   const data = (await response.json().catch(() => null)) as { error?: string; stage?: string; detail?: string } | null;
   const base = ERROR_TEXT[data?.error ?? "server"] ?? ERROR_TEXT.server;
-  setError(data?.stage ? `${base}（代碼：${data.stage}${data.detail ? `／${data.detail}` : ""}）` : `${base}（代碼：${response.status}）`);
-    } catch {
-      setError(ERROR_TEXT.server);
+  setError(data?.stage ? `${base}（代碼：${data.stage}${data.detail ? `／${data.detail}` : ""}）` : `${base}（代碼：${response.status}／回覆：${response.url ? new URL(response.url).host : "無來源"}／頁面：${window.location.host}／目標：${new URL(apiUrl("/api/admin/session"), window.location.href).host}／類型：${response.type}）`);
+    } catch (caught) {
+      setError(`${ERROR_TEXT.server}（連線失敗：${caught instanceof Error ? caught.message : "未知"}／目標：${new URL(apiUrl("/api/admin/session"), window.location.href).host}）`);
     } finally {
       setBusy(false);
     }
