@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { AdminLogin } from "@/components/admin/admin-login";
 import { PhotoManager } from "@/components/admin/photo-manager";
+import { DbStatus } from "@/components/admin/db-status";
 import { adminFetch, getAdminToken, setAdminToken } from "@/lib/admin-client";
 
 interface SessionResponse {
@@ -50,7 +51,10 @@ export function AdminApp() {
           載入中
         </div>
       ) : admin ? (
-        <PhotoManager />
+        <>
+          <DbStatus />
+          <PhotoManager />
+        </>
       ) : (
         <AdminLogin onSuccess={() => void mutate()} />
       )}

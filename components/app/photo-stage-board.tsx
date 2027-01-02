@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import useSWR from "swr";
+import { fetchPhotoMap } from "@/lib/api-base";
 import { FlipHorizontal2, Maximize2, RotateCcw, RotateCw, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 import { SHAMISEN, OUD, SITAR, MORIN_KHUUR, PIPA, YUEQIN, LIUQIN, RUAN, ERHU, VIOLIN, BANJO, MANDOLIN, ELECTRIC_GUITAR, ELECTRIC_BASS, UKULELE, GUITAR } from "./string-board";
 import type { StringTuning } from "./string-board";
@@ -183,31 +185,79 @@ const OCARINA_SPOTS: Array<[number, number]> = [
 const OCARINA_MIDI = [60, 62, 64, 65, 67, 69, 71, 72];
 const OCARINA_KEYS: PhotoKey[] = OCARINA_SPOTS.map(([x, y], i) => ({ x, y, midi: OCARINA_MIDI[i], black: false, w: 0.07, h: 0.07 }));
 
-/** 手風琴 D09：右手 8 個白鍵，最上面最高音 */
-const ACCORDION_WHITE_MIDI = [72, 71, 69, 67, 65, 64, 62, 60];
+/** 手風琴 D09：右手 19 個白鍵，最上面是低音 4，往下音越來越高，到高音 1 的兩點；黑鍵 13 個 */
+const ACCORDION_WHITE_MIDI = [53, 55, 57, 59, 60, 62, 64, 65, 67, 69, 71, 72, 74, 76, 77, 79, 81, 83, 84];
+const ACCORDION_PITCH = 0.0387;
+const ACCORDION_SHIFT_X = ACCORDION_PITCH;
+const ACCORDION_SHIFT_Y = -ACCORDION_PITCH * 1.25;
+const ACCORDION_TILT = -2.7;
+/** 上端不動，整體往下均等增寬半個音格 */
+const ACCORDION_ROW = ACCORDION_PITCH * (19.5 / 19);
+/** 上端不動，下端整體往右移 1 個音格（從上到下線性漸增） */
+const accordionShear = (t: number) => ACCORDION_PITCH * (t / 18);
+/** 左側不動，右側往左縮回 4 個音格（先前 3+1/3 個，再縮 2/3 個） */
+const ACCORDION_WHITE_W = 0.278;
+const ACCORDION_SQUEEZE = (ACCORDION_WHITE_W - ACCORDION_PITCH * 4) / ACCORDION_WHITE_W;
 const ACCORDION_WHITES: PhotoKey[] = ACCORDION_WHITE_MIDI.map((midi, i) => ({
-  x: 0.19 + i * 0.004, y: 0.17 + i * 0.092, midi, black: false, w: 0.22, h: 0.085,
+  x: 0.161 + ACCORDION_SHIFT_X + i * 0.0011 + accordionShear(i) + (ACCORDION_WHITE_W * (ACCORDION_SQUEEZE - 1)) / 2,
+  y: 0.17 + ACCORDION_SHIFT_Y + ACCORDION_ROW * (i + 0.5) - ACCORDION_PITCH / 6,
+  midi, black: false, w: ACCORDION_WHITE_W * ACCORDION_SQUEEZE, h: ACCORDION_ROW * 0.94, r: ACCORDION_TILT,
 }));
 /** 黑鍵在兩個相鄰白鍵的交界處，只有相差全音的白鍵之間才有 */
 const ACCORDION_KEYS: PhotoKey[] = [
   ...ACCORDION_WHITES,
   ...ACCORDION_WHITE_MIDI.flatMap((midi, i): PhotoKey[] => {
-    const lower = ACCORDION_WHITE_MIDI[i + 1];
-    if (lower === undefined || midi - lower !== 2) return [];
-    return [{ x: 0.26 + i * 0.004, y: 0.17 + i * 0.092 + 0.046, midi: lower + 1, black: true, w: 0.12, h: 0.05 }];
+    const next = ACCORDION_WHITE_MIDI[i + 1];
+    if (next === undefined || next - midi !== 2) return [];
+    return [{
+      x: 0.161 + (0.26 - 0.161) * ACCORDION_SQUEEZE + ACCORDION_SHIFT_X + i * 0.0011 + accordionShear(i + 0.5),
+      y: 0.17 + ACCORDION_SHIFT_Y + ACCORDION_ROW * (i + 1) - (ACCORDION_PITCH / 3) * 0.856,
+      midi: midi + 1, black: true, w: 0.12 * ACCORDION_SQUEEZE, h: ACCORDION_ROW * 0.6, r: ACCORDION_TILT,
+    }];
   }),
 ];
 
-/** 豎琴 D10：12 根弦，右邊長弦是低音 */
-const HARP_PHOTO_MIDI = [74, 72, 71, 69, 67, 65, 64, 62, 60, 59, 57, 55];
-const HARP_KEYS: PhotoKey[] = HARP_PHOTO_MIDI.map((midi, i) => {
-  const t = i / 11;
-  return { x: 0.3 + t * 0.5, y: 0.34 + t * 0.215, midi, black: false, w: 0.04, h: 0.14 };
-});
+/** 箜篌 D10：23 根弦（現代七聲音階 C 大調），左邊短弦是高音，右邊長弦是低音；C 弦紅色、F 弦藍色，其餘黃色 */
+const HARP_PHOTO_MIDI = [84, 83, 81, 79, 77, 76, 74, 72, 71, 69, 67, 65, 64, 62, 60, 59, 57, 55, 53, 52, 50, 48, 47];
+const HARP_GAP = 0.5 / 22;
+/** 整組弦往上抬：最左 5 個間距，最右 20 個間距，中間漸開 */
+const harpLift = (i: number) => HARP_GAP * (5 + (15 * i) / 22);
+/** 上端接點連成開放式喇叭狀的弧線：左邊緩、右邊越往上拉越陡（二次曲線），最左 5 個間距，最右 22 個間距 */
+const harpTopLift = (i: number) => HARP_GAP * (5 + 17 * (i / 22) ** 2);
+const HARP_COLORS = HARP_PHOTO_MIDI.map((m) => (m % 12 === 0 ? "#d23b3b" : m % 12 === 5 ? "#3b6fd2" : "#5d6369"));
 
 /** 日本箏 h24（橫式）：13 根弦由上到下是一、二…十、斗、為、巾，採「平調子」：第一弦借音與第五弦同為 D4，第二弦 G3 為全琴最低音，其餘 G A 降B D 降E 依序往高音循環到 A5 */
 const KOTO_PHOTO_MIDI = [62, 55, 57, 58, 62, 63, 67, 69, 70, 74, 75, 79, 81];
 const spread = (from: number, to: number, n: number) => Array.from({ length: n }, (_, i) => +(from + ((to - from) * i) / (n - 1)).toFixed(4));
+/** 箜篌弦端目前位置：上端右邊往下移 5 個間距；下端最左不動、最右往下延伸 1.25 倍目前長度，中間漸進 */
+const HARP_TOP_BASE = spread(0.34, 0.555, 23).map((y, i) => y - harpTopLift(i));
+const HARP_BOTTOM_BASE = spread(0.5, 0.8, 23).map((y, i) => y - harpLift(i));
+const HARP_TOP_X = spread(0.3 - HARP_GAP * 0.5, 0.8 - HARP_GAP * 0.5, 23);
+const HARP_TOP_Y = HARP_TOP_BASE.map((y, i) => +(y + HARP_GAP * 5 * (i / 22)).toFixed(4));
+const HARP_BOTTOM_Y = HARP_BOTTOM_BASE.map((y, i) => +(y + 1.25 * (y - HARP_TOP_BASE[i]) * (i / 22) + HARP_GAP * 5 * (i / 22)).toFixed(4));
+/** 最右 3 條弦斜度不變；其餘弦上端不動、先拉回垂直，再往左斜 5 度（照片長寬比未知，先以 1:1 換算） */
+const HARP_LEAN = Math.tan((10 * Math.PI) / 180);
+const HARP_BRIDGE_EXTRA = HARP_GAP * 4;
+const HARP_BOTTOM_X_BEFORE_BRIDGE = spread(0.3 - HARP_GAP * 5.5, 0.8 - HARP_GAP * 5.5, 23).map((x, i) =>
+  i < 20 ? +(HARP_TOP_X[i] - HARP_LEAN * (HARP_BOTTOM_Y[i] - HARP_TOP_Y[i]) - HARP_GAP).toFixed(4) : x,
+);
+/** 所有弦沿著原本的斜度再往下延伸到下端的琴馬 */
+const HARP_BOTTOM_X_AT_BRIDGE = HARP_BOTTOM_X_BEFORE_BRIDGE.map((x, i) => {
+  const run = HARP_BOTTOM_Y[i] - HARP_TOP_Y[i];
+  return +(x + ((x - HARP_TOP_X[i]) / run) * HARP_BRIDGE_EXTRA).toFixed(4);
+});
+/** 最右第 1 條弦下端縮回 4 個間距、第 2 條縮回 2 個間距（沿著弦的方向） */
+const harpRetract = (i: number) => (i === 22 ? HARP_GAP * 4 : i === 21 ? HARP_GAP * 2 : i === 0 ? HARP_GAP * 2 : 0);
+const HARP_BOTTOM_Y_AT_BRIDGE = HARP_BOTTOM_Y.map((y, i) => +(y + HARP_BRIDGE_EXTRA - harpRetract(i)).toFixed(4));
+const HARP_BOTTOM_X = HARP_BOTTOM_X_AT_BRIDGE.map((x, i) => {
+  const run = HARP_BOTTOM_Y[i] + HARP_BRIDGE_EXTRA - HARP_TOP_Y[i];
+  return +(x - ((x - HARP_TOP_X[i]) / run) * harpRetract(i)).toFixed(4);
+});
+/** 右邊算起第 1～15 條弦（索引 8～22）：下端等距縮小、總寬度向左縮減 1 個間距；上端維持原本間距（等於從縮小後再放大 1 個間距，並向右推移），左側不動 */
+const harpSqueezeRight = (xs: number[]) => xs.map((x, i) => (i < 8 ? x : +(xs[8] + ((x - xs[8]) * 13) / 14).toFixed(4)));
+const HARP_BOTTOM_X_SQUEEZED = harpSqueezeRight(HARP_BOTTOM_X);
+/** 過了琴馬之後，弦往下垂直拉下一小段 */
+const HARP_DROP_Y = HARP_BOTTOM_Y_AT_BRIDGE.map((y) => +(y + HARP_GAP * 1.5).toFixed(4));
 const KOTO_CREAM = Array.from({ length: 13 }, () => "#f6ecd6");
 
 /** 印度琴 D11 的七條主弦，由左到右：旋律弦、三條伴奏弦、一條低音弦，最右兩條是節奏弦（Chikari，中音 Sa 與高音 Sa） */
@@ -281,7 +331,7 @@ interface StageSpec {
 
 interface StringLayout {
   /** 琴橋（B 點）之後再收攏到最底部固定點（C 點）的外觀線，只畫出來不彈奏 */
-  tail?: { x: number[]; y: number };
+  tail?: { x: number[]; y: number | number[] };
   /** 蓋在弦上面的白色鞍馬（二胡），中心點與大小都是原圖寬高的比例，只畫出來不彈奏 */
   saddle?: { x: number; y: number; w: number; h: number };
   /** 弦在琴枕之前，從調節桿拉到琴枕起點的外觀線，只畫出來不彈奏 */
@@ -298,6 +348,8 @@ interface StringLayout {
   thickness: number[];
   /** 每條弦實際發出的空弦音（成對弦的樂器用） */
   tones?: number[];
+  /** 短弦（班卓琴第 5 弦）：只從指定琴格的位置開始畫，音符仍依整條琴頸的琴格計算 */
+  shortFrom?: { index: number; fret: number };
   /** 每條弦各自的顏色（覆蓋自動配色） */
   colors?: string[];
   /** 只允許按在這些琴格上，並在弦上標出音符（獨弦琴） */
@@ -316,6 +368,8 @@ interface StringLayout {
   labelScale?: number;
   /** 琴格音符的字體倍率 */
   fretLabelScale?: number;
+  /** 照片本身的濾鏡（用來淡化照片上原有的弦，凸顯畫上去的弦） */
+  photoFilter?: string;
   /** 空弦音名那一排，以畫面最左邊的音名為軸心，順時針轉的角度（度） */
   labelTilt?: number;
   }
@@ -396,9 +450,21 @@ export const PHOTO_STAGE: Record<string, StageSpec> = {
   },
   harp: {
     src: "/D10.jpg", label: "箜篌",
-    tuning: { label: "箜篌", open: [60], frets: 0, head: "small", body: "ukulele" },
+    tuning: { label: "箜篌", open: HARP_PHOTO_MIDI, frets: 0, head: "small", body: "ukulele" },
     angle: 0, bg: "#d8d4cf",
-    keys: HARP_KEYS,
+    strings: {
+      top: HARP_TOP_X,
+      bottom: HARP_BOTTOM_X_SQUEEZED,
+      tail: { x: HARP_BOTTOM_X_SQUEEZED, y: HARP_DROP_Y },
+      photoFilter: "brightness(1.2) saturate(0.55) contrast(0.7)",
+      topY: HARP_TOP_Y,
+      bottomY: HARP_BOTTOM_Y_AT_BRIDGE,
+      thickness: HARP_PHOTO_MIDI.map((m) => +((0.7 + (84 - m) * 0.035) * 1.5).toFixed(2)),
+      tones: HARP_PHOTO_MIDI,
+      colors: HARP_COLORS,
+      stagger: true,
+      labelScale: 0.7,
+    },
   },
   indian: {
     src: "/D11.jpg", label: "印度琴",
@@ -493,7 +559,7 @@ export const PHOTO_STAGE: Record<string, StageSpec> = {
   sitar: {
     src: "/h03.jpg", label: "西塔琴", tuning: { ...SITAR, frets: 22 }, angle: -108, bg: "#ffffff",
     strings: {
-      labelTilt: 5,
+      labelTilt: 10,
       top: [0.66, 0.648, 0.636, 0.624, 0.612, 0.6],
       bottom: [0.262, 0.25, 0.238, 0.226, 0.214, 0.202],
       topY: 0.19,
@@ -512,10 +578,10 @@ export const PHOTO_STAGE: Record<string, StageSpec> = {
   yueqin: {
     src: "/h06.jpg", label: "月琴", tuning: { ...YUEQIN, frets: 19 }, angle: -90, bg: "#ffffff",
     strings: {
-      top: [0.4896, 0.4777, 0.4658, 0.4538],
-      bottom: [0.5071, 0.4854, 0.4637, 0.4421],
-      topY: 0.26,
-      bottomY: 0.83,
+      top: [0.491, 0.4725, 0.4555, 0.4393],
+      bottom: [0.516, 0.485, 0.454, 0.422],
+      topY: 0.32,
+      bottomY: 0.816,
       thickness: [1.0, 1.0, 1.8, 1.8],
   tones: [74, 67, 62, 55],
   labelAll: true,
@@ -527,7 +593,7 @@ export const PHOTO_STAGE: Record<string, StageSpec> = {
   },
   ruan: {
     src: "/h08.jpg", label: "中阮", tuning: { ...RUAN, frets: 19 }, angle: -90, bg: "#d3b27c",
-    strings: { top: [0.537, 0.5203, 0.5037, 0.487], bottom: [0.547, 0.522, 0.496, 0.47], topY: 0.245, bottomY: 0.915, thickness: [1.0, 1.4, 1.9, 2.4] },
+    strings: { top: [0.486, 0.476, 0.468, 0.455], bottom: [0.503, 0.485, 0.466, 0.447], topY: 0.263, bottomY: 0.745, thickness: [1.0, 1.4, 1.9, 2.4] },
   },
   erhu: {
     src: "/h09.jpg", label: "二胡", tuning: { ...ERHU, frets: 24 }, angle: -90, bg: "#bfbfc4",
@@ -543,7 +609,7 @@ export const PHOTO_STAGE: Record<string, StageSpec> = {
   },
   banjo: {
     src: "/h12.jpg", label: "班卓琴", tuning: { ...BANJO, frets: 21 }, angle: -90, bg: "#ffffff",
-    strings: { top: [0.5127, 0.5027, 0.4927, 0.4827, 0.4727], bottom: [0.511, 0.5005, 0.49, 0.4795, 0.469], topY: 0.165, bottomY: 0.93, thickness: [0.8, 1.1, 1.5, 2.0, 2.5] },
+    strings: { top: [0.5065, 0.4946, 0.4828, 0.471, 0.448], bottom: [0.503, 0.496, 0.489, 0.482, 0.475], topY: 0.17, bottomY: 0.933, thickness: [2.3, 1.7, 1.3, 1.0, 0.9], tones: [50, 55, 59, 62, 67], shortFrom: { index: 4, fret: 5 } },
   },
   mandolin: {
     src: "/h13.jpg", label: "曼陀林", tuning: { ...MANDOLIN, frets: 22 }, angle: -90, bg: "#ffffff",
@@ -670,6 +736,14 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
   const [natural, setNatural] = useState({ w: 0, h: 0 });
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
+  const [remoteFailed, setRemoteFailed] = useState(false);
+  const [remoteRejected, setRemoteRejected] = useState(false);
+  const [remoteSize, setRemoteSize] = useState({ w: 0, h: 0 });
+  const [localSize, setLocalSize] = useState({ w: 0, h: 0 });
+  const [banjoType, setBanjoType] = useState<"5" | "irish" | "jazz">("5");
+  const { data: photoMap } = useSWR("/api/photos", fetchPhotoMap, { revalidateOnFocus: false });
+  const remoteUrl = photoMap?.[kind];
+  const usingRemote = Boolean(remoteUrl) && !remoteFailed && !remoteRejected;
   const [touch, setTouch] = useState<{ x: number; y: number; id: number } | null>(null);
   const [hint, setHint] = useState("");
   const [lit, setLit] = useState<number | null>(null);
@@ -694,6 +768,10 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
     setNatural({ w: 0, h: 0 });
     setAttempt(0);
     setFailed(false);
+    setRemoteFailed(false);
+    setRemoteRejected(false);
+    setRemoteSize({ w: 0, h: 0 });
+    setLocalSize({ w: 0, h: 0 });
   }
 
   useEffect(() => {
@@ -706,7 +784,12 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
     return () => observer.disconnect();
   }, []);
 
-  const photoSrc = attempt === 0 ? spec.src : `/${spec.src.split("/").pop()}`;
+  const photoSrc = usingRemote && remoteUrl ? remoteUrl : attempt === 0 ? spec.src : `/${spec.src.split("/").pop()}`;
+
+  // Keys and strings are laid out for the bundled photo's proportions, so a re-uploaded photo
+  // with different proportions must not replace it while the bundled one is still available.
+  const ratioDiffers = (a: { w: number; h: number }, b: { w: number; h: number }) =>
+    Math.abs(a.w / a.h / (b.w / b.h) - 1) > 0.04;
 
   // 依旋轉後的外框大小，把照片等比縮放到剛好放進圖片區
   const rad = (angle * Math.PI) / 180;
@@ -744,19 +827,39 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
     return Math.abs(r.width - el.clientWidth) > 2 && Math.abs(r.width - el.clientWidth) > Math.abs(r.width - el.clientHeight) ? 90 : 0;
   };
 
-  const strings = spec.strings;
+  const baseStrings = spec.strings;
+  const strings =
+    baseStrings && kind === "banjo" && banjoType !== "5"
+      ? {
+          ...baseStrings,
+          top: baseStrings.top.slice(0, 4),
+          bottom: baseStrings.bottom.slice(0, 4),
+          thickness: baseStrings.thickness.slice(0, 4),
+          tones: banjoType === "irish" ? [43, 50, 57, 64] : [48, 55, 59, 62],
+          shortFrom: undefined,
+        }
+      : baseStrings;
   const stringLines =
     strings && shownW > 0
       ? strings.thickness.map((t, i) => {
           const endY = Array.isArray(strings.bottomY) ? strings.bottomY[i] : strings.bottomY;
           const startY = Array.isArray(strings.topY) ? strings.topY[i] : strings.topY;
+          const x1 = strings.top[i] * shownW;
+          const y1 = startY * shownH;
+          const x2 = strings.bottom[i] * shownW;
+          const y2 = endY * shownH;
+          const skipFret = strings.shortFrom?.index === i ? strings.shortFrom.fret : 0;
+          const t0 = skipFret > 0 ? fretPos(skipFret) : 0;
           return {
             i,
             midiOpen: strings.tones?.[i] ?? spec.tuning.open[i] ?? spec.tuning.open[spec.tuning.open.length - 1],
-            x1: strings.top[i] * shownW,
-            y1: startY * shownH,
-            x2: strings.bottom[i] * shownW,
-            y2: endY * shownH,
+            x1,
+            y1,
+            x2,
+            y2,
+            sx: x1 + (x2 - x1) * t0,
+            sy: y1 + (y2 - y1) * t0,
+            skipFret,
             w: Math.max(1, t * shownW * 0.0014),
           };
         })
@@ -780,7 +883,7 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
   const stringOpacity = lightBg ? 0.95 : 0.75;
   const keyDots = shownW > 0 && spec.keys ? spec.keys.map((k) => ({ ...k, cx: k.x * shownW, cy: k.y * shownH })) : [];
   const keyR = Math.max(9, shownW * 0.0125);
-  const labelSize = Math.max(8, shownW * 0.015);
+  const labelSize = Math.max(10, shownW * 0.0195);
   /** 讓文字不跟著照片旋轉、翻轉，永遠正立 */
   const upright = (x: number, y: number) => `translate(${x} ${y}) scale(${flipped ? -1 : 1} 1) rotate(${-angle})`;
   const openLabelPos = stringLines.map((s) => {
@@ -788,7 +891,7 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
     const isAccidental = [1, 3, 6, 8, 10].includes(s.midiOpen % 12);
     const row = !strings?.stagger ? 0 : strings.accidentalRow && isAccidental ? 2 : s.i % 2;
     const gap = labelSize * 1.1 * [1, 2.2, 3.4][row];
-    return { x: s.x1 - ((s.x2 - s.x1) / len) * gap, y: s.y1 - ((s.y2 - s.y1) / len) * gap };
+    return { x: s.sx - ((s.x2 - s.x1) / len) * gap, y: s.sy - ((s.y2 - s.y1) / len) * gap };
   });
   const tiltedLabelPos = (() => {
     const tilt = strings?.labelTilt;
@@ -1017,6 +1120,30 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
   return (
     <div className="flex h-full min-h-0 w-full flex-col gap-2">
       {controls && <div className="w-full max-w-full snap-x overflow-x-auto overscroll-x-contain [&>*]:shrink-0">{controls}</div>}
+      {kind === "banjo" && (
+        <div role="radiogroup" aria-label="班卓琴種類" className="flex w-full gap-1">
+          {(
+            [
+              ["5", "5弦班卓琴"],
+              ["irish", "愛爾蘭4弦"],
+              ["jazz", "爵士4弦"],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              role="radio"
+              aria-checked={banjoType === id}
+              onClick={() => setBanjoType(id)}
+              className={`flex-1 rounded-full px-3 py-2 text-sm font-medium ring-1 ring-border active:scale-95 ${
+                banjoType === id ? "bg-primary text-primary-foreground" : "bg-background text-foreground"
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
       <div
         ref={boxRef}
         className="relative min-h-0 w-full flex-1 touch-none select-none overflow-hidden rounded-xl ring-1 ring-border"
@@ -1049,22 +1176,44 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
   referrerPolicy="no-referrer"
             alt={`${spec.label}的真實樣貌`}
             draggable={false}
-            onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+            onLoad={(e) => {
+              const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
+              setNatural(size);
+              if (usingRemote) {
+                setRemoteSize(size);
+                if (localSize.w > 0 && ratioDiffers(size, localSize)) setRemoteRejected(true);
+              }
+            }}
             onError={() => {
-              if (attempt === 0) setAttempt(1);
+              if (usingRemote) setRemoteFailed(true);
+              else if (attempt === 0) setAttempt(1);
               else setFailed(true);
             }}
             style={{
               width: "100%",
               height: "100%",
               maxWidth: "none",
-              filter: "brightness(1.1) saturate(1.3) contrast(1.06)",
+              filter: strings?.photoFilter ?? "brightness(1.1) saturate(1.3) contrast(1.06)",
               WebkitMaskImage: EDGE_FADE,
               maskImage: EDGE_FADE,
               WebkitMaskComposite: "source-in",
               maskComposite: "intersect",
             }}
           />
+          {usingRemote && (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={spec.src}
+              alt=""
+              aria-hidden="true"
+              className="hidden"
+              onLoad={(e) => {
+                const size = { w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight };
+                setLocalSize(size);
+                if (remoteSize.w > 0 && ratioDiffers(remoteSize, size)) setRemoteRejected(true);
+              }}
+            />
+          )}
           {overlay && spec.overlay && shownW > 0 && (
             <div
               className="absolute"
@@ -1107,24 +1256,11 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
               }}
               role="group" aria-label={`${spec.label}的${keyDots.length > 0 ? "按鍵" : "弦"}`}>
               {stringLines.map((s) => (
-                <line key={`v-${s.i}`} x1={s.x1} y1={s.y1} x2={s.x2} y2={s.y2} stroke={stringColor(s.i)} strokeOpacity={stringOpacity} strokeWidth={s.w} strokeLinecap="round" pointerEvents="none" />
+                <line key={`v-${s.i}`} x1={s.sx} y1={s.sy} x2={s.x2} y2={s.y2} stroke={stringColor(s.i)} strokeOpacity={stringOpacity} strokeWidth={s.w} strokeLinecap="round" pointerEvents="none" />
               ))}
-              {kind === "guqin" &&
-                [
-                  { t: "上", x: 0.5, y: 0.04 },
-                  { t: "下", x: 0.5, y: 0.97 },
-                  { t: "左", x: 0.3, y: 0.5 },
-                  { t: "右", x: 0.9, y: 0.5 },
-                ].map((d) => (
-                  <g key={`dir-${d.t}`} transform={upright(d.x * shownW, d.y * shownH)} pointerEvents="none" aria-hidden="true">
-                    <text textAnchor="middle" dominantBaseline="central" fontSize={labelSize * 2.4} fontWeight={800} fill="#e11d48" stroke="#ffffff" strokeWidth={4} paintOrder="stroke">
-                      {d.t}
-                    </text>
-                  </g>
-                ))}
               {strings?.tail &&
                 stringLines.map((s) => (
-                  <line key={`tail-${s.i}`} x1={s.x2} y1={s.y2} x2={strings.tail!.x[s.i] * shownW} y2={strings.tail!.y * shownH} stroke={stringColor(s.i)} strokeOpacity={stringOpacity} strokeWidth={s.w} strokeLinecap="round" pointerEvents="none" />
+                  <line key={`tail-${s.i}`} x1={s.x2} y1={s.y2} x2={strings.tail!.x[s.i] * shownW} y2={(Array.isArray(strings.tail!.y) ? strings.tail!.y[s.i] : strings.tail!.y) * shownH} stroke={stringColor(s.i)} strokeOpacity={stringOpacity} strokeWidth={s.w} strokeLinecap="round" pointerEvents="none" />
                 ))}
   {strings?.lead &&
   stringLines.map((s) => (
@@ -1160,7 +1296,7 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
                 stringLines.map((s) => {
                   return (
                     <g key={`fl-${s.i}`} pointerEvents="none" aria-hidden="true">
-                      {Array.from({ length: spec.tuning!.frets }, (_, n) => n + 1).map((f) => {
+                      {Array.from({ length: spec.tuning!.frets }, (_, n) => n + 1).filter((f) => f > s.skipFret).map((f) => {
                         const t = fretMid(f);
                         return (
                           <g key={f} transform={upright(s.x1 + (s.x2 - s.x1) * t, s.y1 + (s.y2 - s.y1) * t)}>
@@ -1198,7 +1334,7 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
                   const rh = (k.h ?? 0) * shownH;
                   const isTarget = targetMidi === k.midi;
                   const isLit = lit === k.midi;
-                  const fontSize = Math.max(6, Math.min(rw * 0.5, rh * 0.5, shownW * 0.028)) * (spec.labelScale ?? 1);
+                  const fontSize = Math.max(8, Math.min(rw * 0.65, rh * 0.65, shownW * 0.036)) * (spec.labelScale ?? 1);
                   const isPiano = spec.src === "/D01.jpg";
                   const showLabel = isTarget || !isPiano || rw >= 11 || k.midi % 12 === 0;
                   return (
@@ -1263,7 +1399,7 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
                     onPointerCancel={(e) => pointers.current.delete(e.pointerId)}
                   />
                   <g transform={upright(k.cx, k.cy)} pointerEvents="none" aria-hidden="true">
-                    <text textAnchor="middle" dominantBaseline="central" fontSize={keyR * (k.black ? 0.7 : 0.8)} fontWeight={700} fill={k.black ? "#ffffff" : "#111111"}>
+                    <text textAnchor="middle" dominantBaseline="central" fontSize={keyR * (k.black ? 0.9 : 1)} fontWeight={700} fill={k.black ? "#ffffff" : "#111111"}>
                       {jianpuOf(k.midi)}
                     </text>
                   </g>
@@ -1291,8 +1427,8 @@ export function PhotoStageBoard({ kind, targetMidi, controls, overlay, onPress, 
                 <line
                   key={`h-${s.i}`}
                   data-hit="1"
-                  x1={s.x1}
-                  y1={s.y1}
+                  x1={s.sx}
+                  y1={s.sy}
                   x2={s.x2}
                   y2={s.y2}
                   stroke="transparent"

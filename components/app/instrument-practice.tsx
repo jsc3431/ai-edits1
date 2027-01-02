@@ -556,13 +556,13 @@ export function InstrumentPractice({ onBack }: { onBack: () => void }) {
 
         {!inlineControls && !(STACKED_CONTROL_KINDS.has(kind) && PHOTO_STAGE[kind]) && pitchControls}
         {kind === "yangqin" && PHOTO_STAGE.yangqin && (
-          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[46dvh] min-h-[18rem]"}>
+          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[69dvh] min-h-[27rem]"}>
             <PhotoStageBoard key="yangqin" kind="yangqin" targetMidi={target} controls={pitchControls} onPress={press} onSound={soundOnly} onNote={soundShaped} />
           </div>
         )}
         {kind === "yangqin" && <>{pitchControls}<YangqinBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
         {(kind === "glock" || kind === "marimba" || kind === "kalimba") && PHOTO_STAGE[kind] && (
-          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[46dvh] min-h-[18rem]"}>
+          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[69dvh] min-h-[27rem]"}>
             <PhotoStageBoard key={kind} kind={kind} targetMidi={target} controls={pitchControls} onPress={press} onSound={soundOnly} onNote={soundShaped} />
           </div>
         )}
@@ -570,7 +570,7 @@ export function InstrumentPractice({ onBack }: { onBack: () => void }) {
         {kind === "marimba" && <>{pitchControls}<GlockenspielBoard variant="wood" targetMidi={target} onPress={press} onSound={soundOnly} /></>}
         {kind === "kalimba" && <>{pitchControls}<KalimbaBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
         {(kind === "handpan" || kind === "panpipe" || kind === "ocarina" || kind === "accordion" || kind === "harp") && PHOTO_STAGE[kind] && (
-          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[46dvh] min-h-[18rem]"}>
+          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[69dvh] min-h-[27rem]"}>
             <PhotoStageBoard key={kind} kind={kind} targetMidi={target} controls={pitchControls} onPress={press} onSound={soundOnly} onNote={soundShaped} />
           </div>
         )}
@@ -578,14 +578,14 @@ export function InstrumentPractice({ onBack }: { onBack: () => void }) {
         {kind === "panpipe" && <>{pitchControls}<PanpipeBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
         {kind === "ocarina" && <>{pitchControls}<OcarinaBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
         {kind === "accordion" && <>{pitchControls}<AccordionBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
-        {kind === "harp" && <>{pitchControls}<HarpBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
+        {kind === "harp" && !PHOTO_STAGE[kind] && <>{pitchControls}<HarpBoard targetMidi={target} onPress={press} onSound={soundOnly} /></>}
 {(kind === "indian" || kind === "trombone") && PHOTO_STAGE[kind] && (
-  <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[56dvh] min-h-[20rem]"}>
+  <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[84dvh] min-h-[30rem]"}>
     <PhotoStageBoard key={kind} kind={kind} targetMidi={target} onPress={press} onSound={soundOnly} onNote={soundShaped} />
   </div>
 )}
 {(kind === "dizi" || kind === "xiao" || kind === "suona" || kind === "sax" || kind === "flute" || kind === "clarinet") && PHOTO_STAGE[kind] && (
-  <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[56dvh] min-h-[20rem]"}>
+  <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[84dvh] min-h-[30rem]"}>
     <PhotoStageBoard key={kind} kind={kind} targetMidi={target} controls={pitchControls} onPress={press} onSound={soundOnly} onNote={soundShaped} />
   </div>
 )}
@@ -599,7 +599,7 @@ export function InstrumentPractice({ onBack }: { onBack: () => void }) {
   </div>
 )}
         {kind === "piano" && PHOTO_STAGE.piano && (
-          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[46dvh] min-h-[18rem]"}>
+          <div className={wide ? "h-[70dvh] min-h-[14rem]" : "h-[69dvh] min-h-[27rem]"}>
             <PhotoStageBoard key="piano" kind="piano" targetMidi={target} onPress={press} onSound={soundOnly} onNote={soundShaped} />
           </div>
         )}

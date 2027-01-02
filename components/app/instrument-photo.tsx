@@ -4,11 +4,10 @@ import { useState } from "react";
 import useSWR from "swr";
 import { ExternalLink } from "lucide-react";
 import { PHOTO_FILES } from "@/lib/instrument-photos";
-import { apiUrl } from "@/lib/api-base";
+import { fetchPhotoMap } from "@/lib/api-base";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 const PHOTOS = PHOTO_FILES;
-const fetchPhotoMap = (path: string) => fetch(apiUrl(path)).then((response) => response.json() as Promise<Record<string, string>>);
 
 const isLocal = (file: string) => file.startsWith("/");
 // Local photos may be in /instruments/ or the public root, named "hNN.ext" or "hNN-name.ext", in any common format.
